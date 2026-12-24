@@ -12,8 +12,8 @@ a,button{touch-action:manipulation}
 #world{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;display:none;opacity:0;transition:opacity .9s linear}
 .gl #world{display:block}.ready #world{opacity:1}
 header{position:fixed;inset:0 0 auto;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:max(1rem,env(safe-area-inset-top)) var(--pad) 1rem}
-header::before{content:'';position:absolute;inset:0 0 -2.5rem;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.92) 35%,transparent)}
-header a,header button{text-decoration:none;background:none;border:0;font-weight:600;font-size:.98rem;padding:.6rem 0;cursor:pointer;text-shadow:0 0 14px #000,0 0 4px #000}
+header::before{content:'';position:absolute;inset:0 0 -2.5rem;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.96) 45%,transparent)}
+header a,header button{text-decoration:none;background:none;border:0;font-weight:600;font-size:.98rem;padding:.6rem 0;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-shadow:0 0 14px #000,0 0 4px #000}
 .me{font-weight:800!important;letter-spacing:-.02em}
 nav{display:flex;gap:clamp(1rem,2.4vw,2.2rem)}
 main{position:relative;z-index:1}
@@ -25,7 +25,8 @@ h2{font-weight:800;font-size:clamp(2.6rem,5.6vw,6rem);line-height:.96;letter-spa
 .btn,form button,dialog button{display:inline-block;background:var(--ink);color:#000;border:0;border-radius:999px;padding:.85rem 1.6rem;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .16s var(--out),background .16s ease}
 .btn{margin-top:1.9rem}
 .btn:active,form button:active,dialog button:active{transform:scale(.97)}
-.proj img{display:block;width:min(100%,60rem);height:auto;margin-top:2.5rem;aspect-ratio:16/10;object-fit:cover;object-position:top}
+.shot{width:min(100%,60rem);height:auto;margin-top:2.5rem;aspect-ratio:16/10;overflow-y:auto;border:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#8a8a86 transparent}
+.shot img{display:block;width:100%;height:auto}
 h1{font-weight:600;font-size:clamp(1.15rem,1.7vw,1.7rem);line-height:1.35;letter-spacing:-.02em;max-width:30ch;text-wrap:balance}
 html:not(.gl) h1{font-size:clamp(2.2rem,6vw,5rem);line-height:1.02;font-weight:800;max-width:18ch}
 html:not(.js) #play,html:not(.gl) .hint{display:none}
@@ -37,10 +38,11 @@ html:not(.js) #play,html:not(.gl) .hint{display:none}
 .gl .hero{height:130vh;height:130svh}
 .gl .hero .cap{justify-content:flex-end;align-items:center;text-align:center;padding-bottom:max(5vh,2rem);background:radial-gradient(60% 24% at 50% 91%,rgba(0,0,0,.94) 35%,transparent)}
 .hint{color:var(--dim);font-size:1rem!important;margin-top:.8rem!important;max-width:none!important}
-.gl .proj{height:190vh;height:190svh;margin-top:90vh;margin-top:90svh}
+.gl .proj{height:190vh;height:190svh;margin-top:65vh;margin-top:65svh}
 .gl .proj h2{max-width:7.5ch;font-size:clamp(2.6rem,5vw,5.4rem)}
 .gl .proj .cap{max-width:36vw}
-.gl .proj img{position:absolute;width:1px;height:1px;margin:0;clip-path:inset(50%)}
+.gl .shot{position:absolute;width:1px;height:1px;margin:0;border:0;overflow:hidden;clip-path:inset(50%)}
+.grab body{cursor:grab}.dragging body{cursor:grabbing;user-select:none}
 .gl .work,.gl .skills,.gl .contact{margin-top:90vh;margin-top:90svh}
 .gl .work .cap{position:relative;align-items:center;text-align:center;justify-content:flex-start;padding-top:max(14svh,5.25rem)}
 .gl .work .cap h2{max-width:14ch}.gl .work .cap p{max-width:44ch}
@@ -93,6 +95,8 @@ body:has(dialog[open]){overflow:hidden}
   #ttt button:hover{background:#262626}#ttt .win:hover{background:#fff}
 }
 @media (max-aspect-ratio:19/20){
+  header::before{bottom:-.9rem;background:linear-gradient(#000 60%,transparent)}
+  .shot{aspect-ratio:9/10}
   .gl .proj .cap{max-width:none;justify-content:flex-end;padding-bottom:max(6vh,1.75rem);margin-inline:calc(var(--pad)*-1);padding-inline:var(--pad);background:linear-gradient(transparent 52%,rgba(0,0,0,.86) 74%)}
   .gl .proj h2{max-width:none;font-size:clamp(1.7rem,min(10.5vw,5.4svh),4.6rem)}
 }
@@ -103,7 +107,7 @@ body:has(dialog[open]){overflow:hidden}
   .gl .skills{height:auto}.gl .skills .cap{position:relative;height:auto;min-height:100svh;padding-block:6.5rem 4rem}
 }
 @media (max-height:640px) and (max-aspect-ratio:19/20){.gl .proj .cap{padding-bottom:1.1rem}.gl .proj .cap p{font-size:1rem;margin-top:.5rem}.gl .proj .stack{display:none}.gl .proj .btn{margin-top:.9rem;padding:.7rem 1.3rem}}
-@media (max-height:520px) and (min-aspect-ratio:19/20){.gl .proj h2{font-size:1.9rem}.gl .proj .cap{padding-top:3rem}.cap p{font-size:1rem;margin-top:.6rem;line-height:1.4}.gl .proj .stack{display:none}.btn{margin-top:.9rem;padding:.7rem 1.3rem}.gl .work .cap h2{font-size:2.2rem}}
-@media (max-width:420px){nav{gap:.85rem}header a,header button{font-size:.9rem}.me{display:none}nav{width:100%;justify-content:space-between}}
+@media (max-height:520px) and (min-aspect-ratio:19/20){.gl .proj h2{font-size:1.9rem}.gl .proj .cap{padding-top:3rem;max-width:33vw}.cap p{font-size:1rem;margin-top:.6rem;line-height:1.4}.gl .proj .stack{display:none}.btn{margin-top:.9rem;padding:.7rem 1.3rem}.gl .work .cap h2{font-size:2.2rem}}
+@media (max-width:420px){nav{gap:.85rem}header a,header button{font-size:.9rem}.me{display:none!important}nav{width:100%;justify-content:space-between}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}
 @media print{#world,header,form{display:none!important}}

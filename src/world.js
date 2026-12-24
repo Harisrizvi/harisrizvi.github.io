@@ -12,14 +12,17 @@ const smooth = t => t * t * t * (t * (t * 6 - 15) + 10);
 const root = document.documentElement;
 
 const GLYPHS = ['0', '1', '+', '|', '–', '□', '○', '·'];
-const SW = 16, SH = 10;                 // project screens
+const SW = 16;                          // project screens: 16 wide, the height depends on the device
 const YAW = .5, NAMEW = 27;
+
+// Back to the ordinary page, where each picture is a box that scrolls by itself.
+export function plain() { root.classList.remove('gl', 'ready', 'grab', 'dragging'); document.querySelectorAll('.proj').forEach(e => { e.style.height = ''; e.querySelector('.cap').style.opacity = ''; e.querySelector('.shot').tabIndex = 0; }); }
 
 export async function start() {
   const canvas = document.querySelector('#world');
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 1);
-  root.classList.add('gl');
+  root.classList.add('gl'); document.querySelectorAll('.shot').forEach(e => e.removeAttribute('tabindex'));
   const scene = new Scene(), camera = new PerspectiveCamera(45, 1, .1, 900);
   const time = { value: 0 }, unit = Math.min(devicePixelRatio || 1, 1.75);
   let dpr = unit;
@@ -123,38 +126,57 @@ export async function start() {
 
   /* ---------- project screens ---------- */
   const loader = new TextureLoader();
-  const curved = new PlaneGeometry(SW, SH, 40, 1); { const p = curved.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getX(i) ** 2 * .016); }
+  let SH = 10;
+  const shapes = { face: null, halo: null };
+  const shape = h => {
+    SH = h; shapes.face?.dispose(); shapes.halo?.dispose();
+    shapes.face = new PlaneGeometry(SW, SH, 40, 1); const p = shapes.face.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getX(i) ** 2 * .016);
+    shapes.halo = new PlaneGeometry(SW * 3.2, SH + 26); shapes.face.computeBoundingSphere();
+    for (const s of screens) { s.face.geometry = shapes.face; s.halo.geometry = shapes.halo; s.u.uH.value = SH / 2; }
+  };
+  // Phones get the phone version of each site, larger screens the desktop one. Pictures load as they come near and are let go again after.
+  const show = s => {
+    if (s.src === s.want) return; const src = s.src = s.want; s.u.uHas.value = 0; s.u.uMap.value?.dispose(); s.u.uMap.value = null; if (!src) return;
+    loader.load(src, t => {
+      if (s.src !== src) { t.dispose(); return; }
+      t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(t); s.u.uMap.value = t; s.u.uHas.value = 1; wake();
+    }, undefined, () => { s.src = null; });
+  };
   const screens = [...document.querySelectorAll('.proj')].map((el, i) => {
-    const img = el.querySelector('img'), u = { uMap: { value: null }, uOn: { value: 0 }, uScroll: { value: 0 }, uWin: { value: 1 }, uHas: { value: 0 }, uDim: { value: 1 }, uT: time };
-    loader.load(img.src, t => { t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); u.uMap.value = t; u.uWin.value = Math.min(1, (t.image.width / (SW / SH)) / t.image.height); u.uHas.value = 1; });
+    const img = el.querySelector('img'), phone = el.querySelector('source'), u = { uMap: { value: null }, uOn: { value: 0 }, uScroll: { value: 0 }, uWin: { value: 1 }, uHas: { value: 0 }, uDim: { value: 1 }, uH: { value: 5 }, uBar: { value: 0 }, uT: time };
+    const pics = [img, phone].map(e => ({ src: e.getAttribute('src') || e.getAttribute('srcset'), ratio: e.getAttribute('height') / e.getAttribute('width') }));
     const vs = 'varying vec2 vUv;varying vec2 vP;void main(){vUv=uv;vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
-    const face = new Mesh(curved, new ShaderMaterial({
+    const face = new Mesh(undefined, new ShaderMaterial({
       uniforms: u, side: 2, vertexShader: vs,
-      fragmentShader: `uniform sampler2D uMap;uniform float uOn,uScroll,uWin,uHas,uDim;varying vec2 vUv,vP;
+      fragmentShader: `uniform sampler2D uMap;uniform float uOn,uScroll,uWin,uHas,uDim,uH,uBar;varying vec2 vUv,vP;
         void main(){vec2 uv=vUv;if(!gl_FrontFacing)uv.x=1.-uv.x;vec2 t=vec2(uv.x,1.-uWin+uv.y*uWin-uScroll*(1.-uWin));
         float open=smoothstep(0.,1.,uOn),line=abs(uv.y-.5)*2.,wide=abs(uv.x-.5)*2.;
         float m=step(line,max(.008,open*open*1.02))*step(wide,min(1.02,uOn*3.));
         vec3 c=uHas>.5?texture2D(uMap,t).rgb:vec3(.02);c=mix(vec3(1.),c,smoothstep(.15,.75,uOn));
-        c*=gl_FrontFacing?1.:.12;vec2 e=vec2(8.,5.)-abs(vP);float b=1.-smoothstep(.0,.07,min(e.x,e.y));c=mix(c,vec3(.16),b*.6);
+        c*=gl_FrontFacing?1.:.12;vec2 e=vec2(8.,uH)-abs(vP);
+        // scroll bar, so it is clear there is more to see
+        if(uWin<.99&&gl_FrontFacing){float len=uH-.35,th=max(uWin*len,.7),y=vP.y-(len-th)*(1.-2.*uScroll);vec2 q=vec2(abs(vP.x-7.76),max(abs(y)-th+.1,0.));float k=length(q);
+          c=mix(c,vec3(0.),(1.-smoothstep(.09,.14,k))*.5*uBar);c=mix(c,vec3(.92),(1.-smoothstep(.045,.075,k))*uBar);}
+        float b=1.-smoothstep(.0,.07,min(e.x,e.y));c=mix(c,vec3(.16),b*.6);
         gl_FragColor=vec4(c*m*uDim,1.);
         #include <colorspace_fragment>
       }`
     }));
     // Light the screen throws into the haze, coloured by the picture itself.
-    const halo = new Mesh(new PlaneGeometry(SW * 3.2, SH * 3.6), new ShaderMaterial({
+    const halo = new Mesh(undefined, new ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, blending: AdditiveBlending, vertexShader: vs,
-      fragmentShader: `uniform sampler2D uMap;uniform float uOn,uScroll,uWin,uHas,uDim;varying vec2 vUv,vP;
-        void main(){vec2 q=max(abs(vP)-vec2(7.4,4.4),0.);float d=length(q);vec2 s=.5+.36*vP/(vec2(9.,6.)+abs(vP)*.55);s.y=1.-uWin+s.y*uWin-uScroll*(1.-uWin);
+      fragmentShader: `uniform sampler2D uMap;uniform float uOn,uScroll,uWin,uHas,uDim,uH;varying vec2 vUv,vP;
+        void main(){vec2 q=max(abs(vP)-vec2(7.4,uH-.6),0.);float d=length(q);vec2 s=.5+.36*vP/(vec2(9.,uH+1.)+abs(vP)*.55);s.y=1.-uWin+s.y*uWin-uScroll*(1.-uWin);
         vec3 c=uHas>.5?(textureLod(uMap,s,7.).rgb+textureLod(uMap,mix(s,vec2(.5),.5),8.).rgb)*.5:vec3(0.);float mx=max(c.r,max(c.g,c.b)),av=dot(c,vec3(.3333));c=max(c+(c-av)*1.2,0.)*(.34/(mx+.1));
         vec2 edge=1.-smoothstep(vec2(.55),vec2(1.),abs(vUv-.5)*2.);
         float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
-        gl_FragColor=vec4(c*(exp(-d*.55)*.42+exp(-d*.17)*.17)*edge.x*edge.y*smoothstep(-5.7,1.5,vP.y)*smoothstep(.3,1.,uOn)*uDim+(n-.5)/700.,1.);
+        gl_FragColor=vec4(c*(exp(-d*.55)*.42+exp(-d*.17)*.17)*edge.x*edge.y*smoothstep(-uH-.7,-uH+6.5,vP.y)*smoothstep(.3,1.,uOn)*uDim+(n-.5)/700.,1.);
         #include <colorspace_fragment>
       }`
     }));
     halo.position.z = -.5; halo.renderOrder = -1;
     const g = new Group(); g.add(halo, face); scene.add(g);
-    return { el, cap: el.querySelector('.cap'), g, u, side: i % 2 ? -1 : 1 };
+    return { el, cap: el.querySelector('.cap'), h2: el.querySelector('h2'), g, u, face, halo, pics, side: i % 2 ? -1 : 1, src: null, want: null, over: 0, pad: 0, pos: 0 };
   });
 
   /* ---------- 230 lanterns, one per person ---------- */
@@ -193,10 +215,12 @@ export async function start() {
 
   /* ---------- camera stops, one for each section of the page ---------- */
   const heroCap = document.querySelector('.hero .cap'), sections = [...document.querySelectorAll('.stop')], stops = [];
-  let vw = 0, vh = 0, tall = false, lanternZ = 0, talkZ = 0;
+  let vw = 0, vh = 0, tall = false, lanternZ = 0, talkZ = 0, ih = 0, marks = [], seen = null;
+  const finger = matchMedia('(pointer: coarse)').matches;
   const look = (p, t) => new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(p, t, new Vector3(0, 1, 0)));
   function layout() {
-    vw = root.clientWidth; vh = innerHeight; tall = vw / vh < .95;
+    const was = seen;
+    vw = root.clientWidth; vh = ih = innerHeight; tall = vw / vh < .95;
     if (tall && canvas.clientHeight) vh = canvas.clientHeight;
     renderer.setPixelRatio(dpr); renderer.setSize(vw, vh, false); camera.aspect = vw / vh;
     const tanV = Math.tan(22.5 * Math.PI / 180), tanH = tanV * camera.aspect;
@@ -204,20 +228,28 @@ export async function start() {
     const dn = NAMEW / (2 * tanH * (tall ? .92 : .74)), p0 = new Vector3(0, tall ? 3.2 : 1.7, dn + 1);
     stops.push({ p: p0, q: look(p0, new Vector3(0, tall ? 3.6 : 4.1, 0)), sx: 0, sy: tall ? .1 : .075, fov: 45 });
     ring.position.set(0, 5.2, -15);
-    const d = Math.max(SW / (2 * tanH * (tall ? .93 : .53)), SH / (2 * tanV * .74)), gap = d * 1.15 + 9; let z = -22 - d * Math.cos(YAW);
+    // On a phone the screen fills the room between the menu and the words.
+    const top = 84, words = tall ? Math.min(...screens.map(s => s.h2.offsetTop)) : 0, wide = vw * .93, short = !tall && vh < 520;
+    const ratio = tall ? clamp((words - top - 34) / wide, .6, 1.12) : .625; if (!shapes.face || Math.abs(SH - SW * ratio) > .01) shape(SW * ratio);
+    const d = Math.max(SW / (2 * tanH * (tall ? .93 : .53)), tall ? 0 : SH / (2 * tanV * (short ? .68 : .74))), gap = d * 1.15 + 9; let z = -22 - d * Math.cos(YAW);
     for (const s of screens) {
       const x = s.side * (d * Math.sin(YAW) + 3); s.g.position.set(x, SH / 2 + .7, z); s.g.rotation.y = -s.side * YAW;
-      const n = new Vector3(-s.side * Math.sin(YAW - .16), 0, Math.cos(YAW - .16)), c = new Vector3(x, SH / 2 + .4, z), p = c.clone().addScaledVector(n, d); p.y = 3.4;
-      stops.push({ p, q: look(p, c), sx: tall ? 0 : .185, sy: tall ? .19 : 0, fov: 45 }); s.z = z; z -= gap;
+      const n = new Vector3(-s.side * Math.sin(YAW - .16), 0, Math.cos(YAW - .16)), c = new Vector3(x, SH / 2 + .4, z), p = c.clone().addScaledVector(n, d); p.y = SH * .34;
+      stops.push({ p, q: look(p, c), sx: tall ? 0 : .185, sy: tall ? .5 - (top + wide * ratio / 2) / vh : short ? -.06 : 0, fov: 45 }); z -= gap;
+      // One picture length of page scroll, so the site inside the screen moves with the finger.
+      const pic = s.pics[tall ? 1 : 0], px = SW / d / (2 * tanV) * vh; s.pic = pic.src; s.u.uWin.value = Math.min(1, ratio / pic.ratio);
+      s.shown = px * Math.max(0, pic.ratio - ratio); s.over = tall ? Math.min(s.shown, vh * 1.2) : s.shown * .65; s.pad = vh * .1; s.el.style.height = `calc(100svh + ${Math.round(s.over + s.pad * 2)}px)`;
     }
     lanternZ = z - 34; lanterns.position.set(0, 0, lanternZ);
     const w = new Vector3(0, 5.5, lanternZ + 40); stops.push({ p: w, q: look(w, new Vector3(0, 1.5, lanternZ)), sx: 0, sy: tall ? -.1 : -.13, fov: 45 });
     const k = new Vector3(0, 3, lanternZ + 26); stops.push({ p: k, q: look(k, new Vector3(0, 24, lanternZ - 20)), sx: 0, sy: 0, fov: 50 });
     talkZ = lanternZ - 40 - dn; const c = new Vector3(0, tall ? 3.2 : 2.1, talkZ + dn * 1.02);
     stops.push({ p: c, q: look(c, new Vector3(0, tall ? 2 : 2.6, talkZ)), sx: 0, sy: tall ? .16 : .1, fov: 45 });
-    measure(); wake();
+    measure();
+    // Keep the reader at the same place when the phone is turned.
+    if (was) { const [a, b] = marks[was.i], n = marks[was.i + 1], f = was.u - was.i; scrollTo({ top: f && n ? b + f * (n[0] - b) : a + was.inner * (b - a), behavior: 'instant' }); }
+    wake();
   }
-  let marks = [];
   const measure = () => { marks = sections.map(s => { const t = s.offsetTop, b = t + s.offsetHeight - innerHeight; return [t, Math.max(t, b)]; }); };
   // Scroll position becomes a place on the path. While a section is pinned the camera stays with it.
   function place() {
@@ -230,9 +262,16 @@ export async function start() {
   /* ---------- input ---------- */
   const ptr = new Vector2(0, 0), sm = new Vector2(0, 0), ray = new Raycaster(), ground = new Plane(new Vector3(0, 1, 0), 0), hit = new Vector3();
   let moved = false, hold = 0, holding = false, touch = 0, lastTouch = 0;
-  addEventListener('pointermove', e => { moved = true; ptr.set(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2); touch = Math.min(.5, touch + .03); wake(); }, { passive: true });
-  addEventListener('pointerdown', e => { if (e.button || e.target.closest('a,button,input,textarea,label,dialog')) return; ptr.set(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2); holding = true; touch = .8; wake(); });
-  ['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => { holding = false; }));
+  addEventListener('pointermove', e => { moved = true; ptr.set(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2); touch = Math.min(.5, touch + .03); wake();
+    if (drag) { const dy = drag.y - e.clientY, k = drag.s.over / drag.s.shown; scrollBy({ top: dy * k, behavior: 'instant' }); fling = mix(fling, dy * k * 60, .4); drag.y = e.clientY; }
+    else if (e.pointerType === 'mouse') root.classList.toggle('grab', !!over(e));
+  }, { passive: true });
+  // With a mouse the site inside the screen can also be dragged.
+  let drag = null, fling = 0;
+  const over = e => { const s = screens[Math.round(u) - 1]; if (!s || !s.shown || Math.abs(u - Math.round(u)) > .2 || e.target.closest('a,button,dialog,header')) return null; ray.setFromCamera(ptr, camera); return ray.intersectObject(s.face, false).length ? s : null; };
+  addEventListener('mousedown', e => { if (drag) e.preventDefault(); });
+  addEventListener('pointerdown', e => { fling = 0; if (e.button || e.target.closest('a,button,input,textarea,label,dialog')) return; ptr.set(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2); const s = e.pointerType === 'mouse' && over(e); if (s) { drag = { s, y: e.clientY }; root.classList.add('dragging'); return; } holding = true; touch = .8; wake(); });
+  ['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => { holding = false; if (drag) { drag = null; root.classList.remove('dragging'); wake(); } }));
   addEventListener('scroll', () => wake(), { passive: true });
 
   /* ---------- frame ---------- */
@@ -241,7 +280,9 @@ export async function start() {
   function frame() {
     raf = 0; timer.update(); const real = timer.getDelta(), dt = Math.min(real, .2); time.value = calm ? 4 : timer.getElapsed();
     if (real < .2 && !calm) { slow += real; if (++count === 40) { if (slow / 40 > .0215 && dpr > unit * .55) { dpr *= .85; renderer.setPixelRatio(dpr); } count = slow = 0; } }
-    const at = place(), target = calm ? Math.round(at.u) : at.u, first = u < 0;
+    if (fling && !drag) { scrollBy({ top: fling * dt, behavior: 'instant' }); fling *= Math.exp(-dt * 4); if (Math.abs(fling) < 8 || calm) fling = 0; }
+    const at = place(); if (root.clientWidth === vw && (finger || innerHeight === ih)) seen = at;
+    const target = calm ? Math.round(at.u) : at.u, first = u < 0;
     const e = first || calm ? 1 : 1 - Math.exp(-dt * 5.5), before = u; u = first ? target : mix(u, target, e); inner = first ? at.inner : mix(inner, at.inner, e);
     vel = mix(vel, dt ? Math.abs(u - before) / dt : 0, .12);
     const i = Math.min(stops.length - 2, Math.floor(u)), f = smooth(clamp(u - i)), a = stops[i], b = stops[i + 1], arc = Math.sin(f * Math.PI);
@@ -252,9 +293,11 @@ export async function start() {
     if (P.y < .8) P.y = .8;
     camera.position.copy(P); camera.quaternion.copy(Q);
     if (!calm) camera.quaternion.multiply(new Quaternion().setFromEuler(tilt.set(sm.y * .012, -sm.x * .02, i > 0 && i < screens.length ? (i % 2 ? 1 : -1) * arc * .09 : 0)));
-    camera.translateZ(-inner * (i < 1 ? 2 : 1.1) * near);
+    camera.translateZ(-inner * (Math.round(u) < 1 ? 2 : .3) * near);
     camera.fov = mix(a.fov, b.fov, f) + arc * 11;
-    camera.setViewOffset(vw, vh, -mix(a.sx, b.sx, f) * vw, mix(a.sy, b.sy, f) * vh, vw, vh);
+    // At the end the scene scrolls away with the page, so the form never sits on the words.
+    const gone = clamp((scrollY - marks[marks.length - 1][0]) / vh, 0, 1.2);
+    camera.setViewOffset(vw, vh, -mix(a.sx, b.sx, f) * vw, (mix(a.sy, b.sy, f) + gone) * vh, vw, vh);
     camera.updateMatrixWorld();
 
     form = Math.min(1, form + Math.min(real, .3) / 2.6);
@@ -267,9 +310,11 @@ export async function start() {
     heroCap.style.opacity = clamp(1 - (at.u + at.inner * .3 - .06) * 5);
     ring.visible = u < 1.3 || last; ring.position.z = last ? talkZ - 22 : -15; ringMat.uniforms.uOn.value = last ? clamp((u - end + .5) * 2) : clamp(form * 1.6 - .5);
     screens.forEach((s, j) => {
-      const c = j + 1, away = u - c; s.cap.style.opacity = clamp(1.25 - Math.abs(at.u - c) * 3.2); s.g.visible = away > -2.6 && away < .9; if (!s.g.visible) { s.u.uOn.value = 0; return; }
+      const c = j + 1, away = u - c, far = Math.abs(target - c); if (far < 2.4) s.want = s.pic; else if (far > 3.4) s.want = null; show(s); s.cap.style.opacity = clamp(1.25 - Math.abs(at.u - c) * 3.2); s.g.visible = away > -2.6 && away < .9; if (!s.g.visible) { s.u.uOn.value = 0; return; }
       const on = away > -.62 ? 1 : .0; s.u.uOn.value = calm ? on : mix(s.u.uOn.value, on, 1 - Math.exp(-dt * (on ? 3.6 : 6)));
-      s.u.uDim.value = clamp(1 - (away - .35) * 2.2); s.u.uScroll.value = at.i === j + 1 || away > 0 ? inner * (away > .5 ? 1 : 1) : 0; if (away < -.5) s.u.uScroll.value = 0;
+      const run = s.over + s.pad * 2, to = at.i > c ? 1 : at.i === c && s.over ? clamp((at.inner * run - s.pad) / s.over) : 0;
+      s.pos = first || calm ? to : mix(s.pos, to, 1 - Math.exp(-dt * 16)); s.u.uScroll.value = s.pos; s.u.uBar.value = clamp(1 - Math.abs(away) * 4);
+      s.u.uDim.value = clamp(1 - (away - .35) * 2.2);
     });
     const wi = screens.length + 1; lanterns.visible = u > wi - 1.6;
     lanMat.uniforms.uLit.value = clamp((u - wi + .9) / .9); lanMat.uniforms.uRise.value = clamp((u - wi) * .8 + (u > wi + 1 ? (u - wi - 1) * .4 : 0)); lanMat.uniforms.uHold.value = hold; lanMat.uniforms.uDim.value = mix(1, .5, clamp(u - wi));
@@ -278,13 +323,15 @@ export async function start() {
     wu.uCam.value.copy(camera.position); water.position.set(camera.position.x, 0, camera.position.z);
     renderer.render(scene, camera);
     if (first) root.classList.add('ready');
-    if (!calm || Math.abs(u - target) > .001 || holding || hold > .01 || form < 1) wake();
+    if (!calm || Math.abs(u - target) > .001 || holding || fling || hold > .01 || form < 1) wake();
   }
   const wake = () => { if (!raf && shown) raf = requestAnimationFrame(frame); };
   document.addEventListener('visibilitychange', () => { shown = !document.hidden; wake(); });
-  canvas.addEventListener('webglcontextlost', () => { shown = false; root.classList.remove('gl', 'ready'); });
-  let pend = 0; addEventListener('resize', () => { if (tall && root.clientWidth === vw) { measure(); return; } clearTimeout(pend); pend = setTimeout(layout, 80); });
+  canvas.addEventListener('webglcontextlost', () => { shown = false; plain(); });
+  let pend = 0; addEventListener('resize', () => { if ((tall || finger) && root.clientWidth === vw) { measure(); return; } clearTimeout(pend); pend = setTimeout(layout, 80); });
   new ResizeObserver(measure).observe(document.querySelector('main'));
   if (calm) screens.forEach(s => { const t = setInterval(() => { if (s.u.uHas.value) { clearInterval(t); wake(); } }, 200); });
   layout();
+  // The page got longer, so a link straight to a section has to be followed again.
+  const goal = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (goal) goal.scrollIntoView({ behavior: 'instant' });
 }
