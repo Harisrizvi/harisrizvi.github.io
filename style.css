@@ -1,0 +1,109 @@
+/* Black water. White is Haris, every other colour is light from a project. */
+:root{--ink:#f5f5f3;--dim:#b4b4b0;--line:rgba(255,255,255,.18);--pad:clamp(1.25rem,5vw,5.5rem);--out:cubic-bezier(.23,1,.32,1)}
+*,*::before,*::after{box-sizing:border-box}
+html{background:#000;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:var(--ink);font:500 1.0625rem/1.55 Montserrat,"Helvetica Neue",Arial,sans-serif}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+a{color:inherit;text-underline-offset:.3em;text-decoration-thickness:1px}
+button,input,textarea{font:inherit;color:inherit}
+a,button{touch-action:manipulation}
+:focus-visible{outline:3px solid #fff;outline-offset:4px;border-radius:4px}
+.skip{position:fixed;left:-999px;top:0;background:#fff;color:#000;padding:.8rem 1.1rem;z-index:20}.skip:focus{left:0}
+#world{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;display:none;opacity:0;transition:opacity .9s linear}
+.gl #world{display:block}.ready #world{opacity:1}
+header{position:fixed;inset:0 0 auto;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:max(1rem,env(safe-area-inset-top)) var(--pad) 1rem}
+header::before{content:'';position:absolute;inset:0 0 -2.5rem;z-index:-1;pointer-events:none;background:linear-gradient(rgba(0,0,0,.92) 35%,transparent)}
+header a,header button{text-decoration:none;background:none;border:0;font-weight:600;font-size:.98rem;padding:.6rem 0;cursor:pointer;text-shadow:0 0 14px #000,0 0 4px #000}
+.me{font-weight:800!important;letter-spacing:-.02em}
+nav{display:flex;gap:clamp(1rem,2.4vw,2.2rem)}
+main{position:relative;z-index:1}
+
+h2{font-weight:800;font-size:clamp(2.6rem,5.6vw,6rem);line-height:.96;letter-spacing:-.045em;text-wrap:balance}
+.stop{padding:6rem var(--pad)}
+.cap p{margin-top:1.3rem;max-width:34ch;font-size:clamp(1.05rem,1.25vw,1.25rem);line-height:1.5;text-wrap:pretty}
+.cap .stack{color:var(--dim);font-size:1rem;margin-top:.8rem}
+.btn,form button,dialog button{display:inline-block;background:var(--ink);color:#000;border:0;border-radius:999px;padding:.85rem 1.6rem;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .16s var(--out),background .16s ease}
+.btn{margin-top:1.9rem}
+.btn:active,form button:active,dialog button:active{transform:scale(.97)}
+.proj img{display:block;width:min(100%,60rem);height:auto;margin-top:2.5rem;aspect-ratio:16/10;object-fit:cover;object-position:top}
+h1{font-weight:600;font-size:clamp(1.15rem,1.7vw,1.7rem);line-height:1.35;letter-spacing:-.02em;max-width:30ch;text-wrap:balance}
+html:not(.gl) h1{font-size:clamp(2.2rem,6vw,5rem);line-height:1.02;font-weight:800;max-width:18ch}
+html:not(.js) #play,html:not(.gl) .hint{display:none}
+
+/* with the 3D world running, captions are pinned while the camera waits */
+.gl .stop{padding-block:0}
+.gl .cap{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;pointer-events:none;text-shadow:0 0 24px #000,0 0 6px rgba(0,0,0,.7)}
+.gl .cap a{pointer-events:auto;text-shadow:none}
+.gl .hero{height:130vh;height:130svh}
+.gl .hero .cap{justify-content:flex-end;align-items:center;text-align:center;padding-bottom:max(5vh,2rem);background:radial-gradient(60% 24% at 50% 91%,rgba(0,0,0,.94) 35%,transparent)}
+.hint{color:var(--dim);font-size:1rem!important;margin-top:.8rem!important;max-width:none!important}
+.gl .proj{height:190vh;height:190svh;margin-top:90vh;margin-top:90svh}
+.gl .proj h2{max-width:7.5ch;font-size:clamp(2.6rem,5vw,5.4rem)}
+.gl .proj .cap{max-width:36vw}
+.gl .proj img{position:absolute;width:1px;height:1px;margin:0;clip-path:inset(50%)}
+.gl .work,.gl .skills,.gl .contact{margin-top:90vh;margin-top:90svh}
+.gl .work .cap{position:relative;align-items:center;text-align:center;justify-content:flex-start;padding-top:max(14svh,5.25rem)}
+.gl .work .cap h2{max-width:14ch}.gl .work .cap p{max-width:44ch}
+
+.jobs{max-width:62rem;margin:auto;position:relative}
+.gl .jobs{padding:0 clamp(1.25rem,4vw,3.5rem);background:rgba(0,0,0,.88);border-radius:20px}
+.job{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:1rem 3rem;padding:2.6rem 0}
+.job+.job{border-top:1px solid var(--line)}
+.job h3{font-size:1.45rem;font-weight:750;letter-spacing:-.025em;line-height:1.2}
+.when{color:var(--dim)}
+.job ul{list-style:none;padding:0;display:grid;gap:.95rem}
+.job li{color:#d3d3cf}.job strong{color:#fff;font-weight:700}
+
+.gl .skills{height:150vh;height:150svh}
+.skills .cap{width:100%}
+.skills dl{margin-top:clamp(1.5rem,4vh,3rem);width:100%;max-width:66rem}
+.skills dl div{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:.2rem 2rem;padding:.6rem 0}
+.skills dt{font-weight:800;font-size:clamp(1.1rem,1.5vw,1.5rem);letter-spacing:-.02em}
+.skills dd{font-size:clamp(1rem,1.35vw,1.35rem);line-height:1.4;color:#dcdcd8}
+
+.gl .contact .cap{position:relative;justify-content:flex-end;align-items:center;text-align:center;padding-bottom:9vh}
+.gl .contact h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.contact .cap p{max-width:none;display:flex;flex-wrap:wrap;gap:.4rem 2rem;justify-content:center;font-weight:700;font-size:clamp(1.1rem,1.6vw,1.5rem)}
+.contact .cap a{padding:.7rem 0}
+form{display:grid;gap:1.2rem;max-width:40rem;margin:0 auto;padding:clamp(1.5rem,4vw,3rem);background:rgba(0,0,0,.95);border-radius:20px;position:relative}
+.gl .contact{padding-bottom:12vh}
+label{display:grid;gap:.45rem;font-weight:600}
+input,textarea{width:100%;font-size:1.0625rem;font-weight:500;background:#121212;border:1px solid #767672;border-radius:10px;padding:.85rem 1rem}
+textarea{resize:vertical}
+.trap{position:absolute;left:-9999px;width:1px}
+form button{justify-self:start}form button:disabled{opacity:.6;cursor:default}
+#formMsg{min-height:1.6em}
+
+dialog{border:0;padding:clamp(1.25rem,4vw,3rem);width:100%;height:100%;max-width:none;max-height:none;background:#000;color:var(--ink);overflow:auto}
+.gh{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:2.5rem}
+.gh h2{font-size:clamp(1.9rem,4vw,3.5rem)}
+.gg{display:grid;grid-template-columns:minmax(0,13fr) minmax(0,7fr);gap:3rem;max-width:84rem;margin:auto}
+.gg h3{font-size:1.45rem;font-weight:800;letter-spacing:-.02em}
+.gg p{color:var(--dim);min-height:3.1em;margin-top:.3rem}
+.gg button{margin-top:1.2rem}
+#maze{display:block;width:100%;aspect-ratio:13/8;background:#050505;touch-action:none}
+#ttt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#ttt button{margin:0;padding:0;border-radius:6px;aspect-ratio:1;background:#141414;color:#fff;font-size:clamp(2.2rem,6vw,4.2rem);font-weight:800;line-height:1}
+#ttt .win{background:#fff;color:#000}
+body:has(dialog[open]){overflow:hidden}
+
+@media (hover:hover) and (pointer:fine){
+  header a:hover,header button:hover{text-decoration:underline}
+  .btn:hover,form button:hover,dialog button:hover{background:#cfcfcb}
+  #ttt button:hover{background:#262626}#ttt .win:hover{background:#fff}
+}
+@media (max-aspect-ratio:19/20){
+  .gl .proj .cap{max-width:none;justify-content:flex-end;padding-bottom:max(6vh,1.75rem);margin-inline:calc(var(--pad)*-1);padding-inline:var(--pad);background:linear-gradient(transparent 52%,rgba(0,0,0,.86) 74%)}
+  .gl .proj h2{max-width:none;font-size:clamp(1.7rem,min(10.5vw,5.4svh),4.6rem)}
+}
+@media (max-width:900px),(max-aspect-ratio:19/20){
+  .cap p{margin-top:.8rem;max-width:46ch;line-height:1.42}.btn{margin-top:1.2rem}
+  .job,.gg{grid-template-columns:minmax(0,1fr)}
+  .skills dl div{grid-template-columns:minmax(0,1fr)}
+  .gl .skills{height:auto}.gl .skills .cap{position:relative;height:auto;min-height:100svh;padding-block:6.5rem 4rem}
+}
+@media (max-height:640px) and (max-aspect-ratio:19/20){.gl .proj .cap{padding-bottom:1.1rem}.gl .proj .cap p{font-size:1rem;margin-top:.5rem}.gl .proj .stack{display:none}.gl .proj .btn{margin-top:.9rem;padding:.7rem 1.3rem}}
+@media (max-height:520px) and (min-aspect-ratio:19/20){.gl .proj h2{font-size:1.9rem}.gl .proj .cap{padding-top:3rem}.cap p{font-size:1rem;margin-top:.6rem;line-height:1.4}.gl .proj .stack{display:none}.btn{margin-top:.9rem;padding:.7rem 1.3rem}.gl .work .cap h2{font-size:2.2rem}}
+@media (max-width:420px){nav{gap:.85rem}header a,header button{font-size:.9rem}.me{display:none}nav{width:100%;justify-content:space-between}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}
+@media print{#world,header,form{display:none!important}}
