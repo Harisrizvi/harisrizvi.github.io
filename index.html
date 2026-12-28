@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
@@ -94,17 +94,21 @@
   </dl></div>
 </section>
 <section class="stop contact" id="contact">
-  <div class="cap"><h2>Let’s talk</h2><p><a href="mailto:haris28.hr@gmail.com">haris28.hr@gmail.com</a> <a href="https://github.com/Harisrizvi" target="_blank" rel="noopener">GitHub</a> <a href="https://www.linkedin.com/in/harrisrizvi" target="_blank" rel="noopener">LinkedIn</a></p></div>
+  <div class="cap"><h2>Let’s talk</h2><p><a class="mail" href="mailto:work@harisrizvi.com">work@harisrizvi.com</a></p>
+    <div class="ways"><button type="button" class="btn" id="writeOpen">Write a message</button><button type="button" class="hold" id="copyMail">Copy email</button><a href="https://www.linkedin.com/in/harrisrizvi" target="_blank" rel="noopener">LinkedIn</a></div></div>
+</section>
+</main>
+<dialog id="write" aria-labelledby="wT">
+  <div class="gh"><h2 id="wT">Write to me</h2><button type="button" id="closeWrite">Close</button></div>
   <form id="form" action="https://formspree.io/f/xzzbbpkg" method="POST">
-    <label>Your name<input name="name" autocomplete="name" maxlength="100" required></label>
+    <label>Your name<input name="name" autofocus autocomplete="name" maxlength="100" required></label>
     <label>Your email<input name="email" type="email" autocomplete="email" maxlength="200" required></label>
     <label>Message<textarea name="message" rows="5" maxlength="5000" required></textarea></label>
     <input class="trap" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
     <button type="submit">Send message</button>
     <p id="formMsg" role="status"></p>
   </form>
-</section>
-</main>
+</dialog>
 <dialog id="games" aria-labelledby="gT">
   <div class="gh"><h2 id="gT">Take a break</h2><button type="button" id="closeGames">Close</button></div>
   <div class="gg">
@@ -112,6 +116,6 @@
     <div><h3>Tic-tac-toe</h3><p id="tMsg" aria-live="polite"></p><div id="ttt"></div><button type="button" id="tNew">New game</button></div>
   </div>
 </dialog>
-<script src="app.js?v=3" defer></script>
+<script src="app.js?v=4" defer></script>
 </body>
 </html>

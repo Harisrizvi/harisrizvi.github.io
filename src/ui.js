@@ -67,7 +67,17 @@ const $ = s => document.querySelector(s);
   make();
 })();
 
-/* ---------- Contact form ---------- */
+/* ---------- Contact ---------- */
+const write = $('#write');
+$('#writeOpen').addEventListener('click', () => write.showModal());
+$('#closeWrite').addEventListener('click', () => write.close());
+$('#copyMail').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  try { await navigator.clipboard.writeText('work@harisrizvi.com'); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('.mail')); b.textContent = 'Selected, now copy'; }
+  setTimeout(() => { b.textContent = 'Copy email'; }, 2500);
+});
+
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
   const form = e.currentTarget, btn = form.querySelector('button'), msg = $('#formMsg');
@@ -77,7 +87,7 @@ $('#form').addEventListener('submit', async e => {
     if (!res.ok) throw new Error(res.status);
     form.reset(); msg.textContent = 'Message sent. I’ll reply by email.';
   } catch {
-    msg.textContent = 'That didn’t send. Please try again, or use the email link above.';
+    msg.textContent = 'That didn’t send. Please try again, or write to work@harisrizvi.com.';
   }
   btn.disabled = false; btn.textContent = 'Send message';
 });
