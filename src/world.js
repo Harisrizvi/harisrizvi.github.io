@@ -1,7 +1,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, ShaderMaterial, Mesh, PlaneGeometry, BufferGeometry, BufferAttribute, Points, Group,
   Vector2, Vector3, Quaternion, Matrix4, Euler, Color, TextureLoader, CanvasTexture, SRGBColorSpace, LinearMipmapLinearFilter,
-  AdditiveBlending, Raycaster, Plane, Timer
+  VideoTexture, AdditiveBlending, Raycaster, Plane, Timer
 } from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
@@ -23,22 +23,28 @@ export async function start() {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 1);
   root.classList.add('gl'); document.querySelectorAll('.shot').forEach(e => e.removeAttribute('tabindex'));
+  const finger = matchMedia('(pointer: coarse)').matches;
+  let vw = 0, vh = 0;
   const scene = new Scene(), camera = new PerspectiveCamera(45, 1, .1, 900);
-  const time = { value: 0 }, unit = Math.min(devicePixelRatio || 1, 1.75);
-  let dpr = unit;
+  const time = { value: 0 };
+  /* Sharpness. A slow computer first gets simpler water, then fewer pixels, but never fewer than the screen itself has at 100% zoom.
+     It climbs back up when frames are quick again. */
+  const LEVELS = [[1, 8, .6], [1, 4, .45], [.8, 4, .4], [.6, 3, .35]], sharp = () => Math.min(devicePixelRatio || 1, 2);
+  let level = 0, wait = 4;
+  const density = () => { const most = sharp(), least = Math.min(most, finger ? 1.25 : 1); return Math.max(least, most * LEVELS[level][0]); };
 
   /* Points keep the right size in the reflection as well as on screen. */
   const pointSize = m => function (r) { const t = r.getRenderTarget(); m.uniforms.uPx.value = t ? t.height : r.domElement.height; m.uniformsNeedUpdate = true; };
 
   /* ---------- water ---------- */
   const water = new Reflector(new PlaneGeometry(1600, 1600), {
-    textureWidth: 640, textureHeight: 640, clipBias: .002, multisample: 0,
+    textureWidth: 640, textureHeight: 640, clipBias: .002, multisample: matchMedia('(pointer: coarse)').matches ? 0 : 4,
     shader: {
       name: 'Water',
-      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: time, uTouch: { value: new Vector3(0, 0, 0) }, uCam: { value: new Vector3() }, uFar: { value: 120 } },
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uT: time, uTouch: { value: new Vector3(0, 0, 0) }, uCam: { value: new Vector3() }, uFar: { value: 120 }, uN: { value: 8 } },
       vertexShader: `uniform mat4 textureMatrix;varying vec4 vUv;varying vec3 vW;
         void main(){vUv=textureMatrix*vec4(position,1.);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `uniform sampler2D tDiffuse;uniform float uT,uFar;uniform vec3 uTouch,uCam;varying vec4 vUv;varying vec3 vW;
+      fragmentShader: `uniform sampler2D tDiffuse;uniform float uT,uFar;uniform int uN;uniform vec3 uTouch,uCam;varying vec4 vUv;varying vec3 vW;
         float h(vec2 p){p=mod(p,289.);float a=mod((34.*p.x+1.)*p.x,289.)+p.y;return mod((34.*a+1.)*a,289.)/289.;}
         float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
         float w(vec2 p){return n(p*.55+vec2(uT*.22,uT*.13))*.6+n(p*1.5-vec2(uT*.3,-uT*.2))*.27+n(p*4.1+uT*.5)*.1;}
@@ -49,7 +55,7 @@ export async function start() {
           vec2 uv=vUv.xy/vUv.w;float fade=1./(1.+d*.035);
           vec2 o=vec2(g.x*.022,g.y*.07)*(fade+.25);
           vec3 c=vec3(0.);float j=h(floor(gl_FragCoord.xy));
-          for(int i=0;i<8;i++){float k=(float(i)+j)/8.-.5;c+=texture2D(tDiffuse,uv+o+vec2(0.,k*.04)).rgb;}c/=8.;
+          float m=float(uN);for(int i=0;i<8;i++){if(i>=uN)break;float k=(float(i)+j)/m-.5;c+=texture2D(tDiffuse,uv+o+vec2(0.,k*.04)).rgb;}c/=m;
           vec3 v=normalize(uCam-vW),N=normalize(vec3(-g.x*.35,1.,-g.y*.35));
           float fr=.12+.88*pow(1.-max(dot(v,N),0.),3.);
           c*=mix(.3,.92,fr);c+=vec3(.0016,.0018,.0021)*(1.+g.y*3.)*exp(-d*.045);c+=(j-.5)/900.;
@@ -61,6 +67,12 @@ export async function start() {
   water.rotation.x = -Math.PI / 2; scene.add(water);
   // Reflector clones its uniforms, so shared ones are connected again here.
   const wu = water.material.uniforms; wu.uT = time;
+  // Match the drawing, and the reflection, to the real size of the screen.
+  const resize = () => {
+    const d = density(), [, steps, share] = LEVELS[level], w = vw * d * share, h = vh * d * share, k = Math.min(1, 1600 / Math.max(w, h));
+    if (renderer.getPixelRatio() !== d) renderer.setPixelRatio(d);
+    renderer.setSize(vw, vh, false); water.getRenderTarget().setSize(Math.round(w * k), Math.round(h * k)); wu.uN.value = steps;
+  };
 
   /* ---------- the name, made of ones, zeros and marks ---------- */
   const atlas = document.createElement('canvas'); atlas.width = 512; atlas.height = 256;
@@ -134,28 +146,69 @@ export async function start() {
     shapes.halo = new PlaneGeometry(SW * 3.2, SH + 26); shapes.face.computeBoundingSphere();
     for (const s of screens) { s.face.geometry = shapes.face; s.halo.geometry = shapes.halo; s.u.uH.value = SH / 2; }
   };
-  // Phones get the phone version of each site, larger screens the desktop one. Pictures load as they come near and are let go again after.
+  // Phones get the phone version of each site, larger screens the desktop one, big or very sharp screens a double-size one.
+  // Pictures load as they come near and are let go again after. The old picture stays up until a sharper one is ready.
+  const drop = s => { s.src = null; s.u.uHas.value = 0; s.u.uMap.value?.dispose(); s.u.uMap.value = null; };
   const show = s => {
-    if (s.src === s.want) return; const src = s.src = s.want; s.u.uHas.value = 0; s.u.uMap.value?.dispose(); s.u.uMap.value = null; if (!src) return;
+    if (s.src === s.want) return; if (!s.want) { drop(s); return; }
+    const src = s.src = s.want;
     loader.load(src, t => {
       if (s.src !== src) { t.dispose(); return; }
-      t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(t); s.u.uMap.value = t; s.u.uHas.value = 1; wake();
-    }, undefined, () => { s.src = null; });
+      t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = Math.min(finger ? 8 : 16, renderer.capabilities.getMaxAnisotropy()); renderer.initTexture(t);
+      const old = s.u.uMap.value; s.u.uMap.value = t; s.u.uHas.value = 1; old?.dispose(); wake();
+    }, undefined, () => { if (src === s.pic.big) s.sharp = s.pic.src; });
+  };
+  /* A looping clip that plays by itself while its screen is in view. If the browser refuses to play it, the still picture stays. */
+  const holdBtn = document.querySelector('#hold'); let held = false;
+  holdBtn.addEventListener('click', () => { held = !held; holdBtn.textContent = held ? 'Play gallery' : 'Pause gallery'; wake(); });
+  const clip = (s, q) => {
+    if (!s.film) {
+      const v = document.createElement('video'), tex = new VideoTexture(v); s.film = { q, tex, video: v, busy: false, refused: 0 };
+      v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; tex.colorSpace = SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = LinearMipmapLinearFilter; tex.anisotropy = 4;
+      v.addEventListener('playing', () => { if (s.film?.video !== v) return; s.u.uFilm.value = tex; s.u.uVid.value = 1; s.u.uPlay.value = 1; holdBtn.hidden = false; wake(); });
+      v.src = q.clip;
+    }
+    const f = s.film, v = f.video, on = s.seen && !held && shown;
+    if (!on) { if (!v.paused) v.pause(); } else if (v.paused && !f.busy && f.refused < 3) { f.busy = true; v.play().then(() => { f.busy = false; }, () => { f.busy = false; f.refused++; }); }
+  };
+  /* A banner that plays as you scroll: numbered pictures, drawn one at a time over the top of the still one. */
+  const reel = s => {
+    const q = s.pic.reel, near = q && !calm && s.near;
+    if (s.film && (!near || s.film.q !== q)) { s.film.tex.dispose(); s.film.stop = true; if (s.film.video) { s.film.video.pause(); s.film.video.removeAttribute('src'); s.film.video.load(); holdBtn.hidden = true; } s.film = null; s.u.uFilm.value = null; s.u.uPlay.value = s.u.uVid.value = 0; }
+    if (!near) return;
+    if (q.clip) { clip(s, q); return; }
+    if (!s.film) {
+      const c = document.createElement('canvas'), f = s.film = { q, g: null, tex: null, pics: [], at: -1, stop: false };
+      c.width = q.w; c.height = q.h; f.g = c.getContext('2d', { alpha: false }); f.tex = new CanvasTexture(c); f.tex.colorSpace = SRGBColorSpace; f.tex.minFilter = LinearMipmapLinearFilter; f.tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      // Every eighth picture first, then the ones between, so scrolling works almost at once.
+      const order = []; for (const step of [8, 4, 2, 1]) for (let i = 0; i < q.n; i += step) if (!order.includes(i)) order.push(i);
+      const next = () => { if (f.stop || !order.length) return; const i = order.shift(), im = new Image(); im.onload = () => { f.pics[i] = im; f.at = -1; wake(); next(); }; im.onerror = next; im.src = `${q.path}${String(i).padStart(2, '0')}.webp`; };
+      for (let i = 0; i < 6; i++) next();
+    }
+    const f = s.film, to = Math.round(s.play * (q.n - 1)); if (f.at === to) return;
+    let best = -1; for (let d = 0; d < q.n && best < 0; d++) best = f.pics[to - d] ? to - d : f.pics[to + d] ? to + d : -1;
+    if (best < 0) return;
+    f.at = to; if (f.drawn === best) return; f.drawn = best; f.g.drawImage(f.pics[best], 0, 0, q.w, q.h); f.tex.needsUpdate = true; s.u.uFilm.value = f.tex; s.u.uPlay.value = 1;
   };
   const screens = [...document.querySelectorAll('.proj')].map((el, i) => {
-    const img = el.querySelector('img'), phone = el.querySelector('source'), u = { uMap: { value: null }, uOn: { value: 0 }, uScroll: { value: 0 }, uWin: { value: 1 }, uHas: { value: 0 }, uDim: { value: 1 }, uH: { value: 5 }, uBar: { value: 0 }, uT: time };
-    const pics = [img, phone].map(e => ({ src: e.getAttribute('src') || e.getAttribute('srcset'), ratio: e.getAttribute('height') / e.getAttribute('width') }));
+    const img = el.querySelector('img'), phone = el.querySelector('source'), u = { uMap: { value: null }, uOn: { value: 0 }, uScroll: { value: 0 }, uWin: { value: 1 }, uHas: { value: 0 }, uDim: { value: 1 }, uH: { value: 5 }, uBar: { value: 0 }, uAt: { value: 0 }, uFilm: { value: null }, uPlay: { value: 0 }, uVid: { value: 0 }, uTop: { value: 1 }, uT: time };
+    const pics = [img, phone].map(e => {
+      const [path, n, w, h] = (e.dataset.reel || '').split(' '), [clip, cw, ch] = (e.dataset.clip || '').split(' ');
+      return { src: e.getAttribute('src') || e.getAttribute('srcset'), big: e.dataset.big, wide: +e.getAttribute('width'), ratio: e.getAttribute('height') / e.getAttribute('width'), reel: path ? { path, n: +n, w: +w, h: +h } : clip ? { clip, w: +cw, h: +ch } : null };
+    });
     const vs = 'varying vec2 vUv;varying vec2 vP;void main(){vUv=uv;vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
     const face = new Mesh(undefined, new ShaderMaterial({
       uniforms: u, side: 2, vertexShader: vs,
-      fragmentShader: `uniform sampler2D uMap;uniform float uOn,uScroll,uWin,uHas,uDim,uH,uBar;varying vec2 vUv,vP;
+      fragmentShader: `uniform sampler2D uMap,uFilm;uniform float uOn,uScroll,uWin,uHas,uDim,uH,uBar,uAt,uPlay,uVid,uTop;varying vec2 vUv,vP;
+        // Reading a slightly sharper copy keeps small text crisp on the slanted screen.
+        vec3 pic(vec2 t){vec3 a=texture2D(uMap,t,-.6).rgb,b=texture2D(uFilm,vec2(t.x,(t.y-1.+uTop)/uTop),-.6).rgb;if(uVid>.5)b=mix(b/12.92,pow((b+.055)/1.055,vec3(2.4)),step(.04045,b));return uPlay>.5&&t.y>1.-uTop?b:a;}
         void main(){vec2 uv=vUv;if(!gl_FrontFacing)uv.x=1.-uv.x;vec2 t=vec2(uv.x,1.-uWin+uv.y*uWin-uScroll*(1.-uWin));
         float open=smoothstep(0.,1.,uOn),line=abs(uv.y-.5)*2.,wide=abs(uv.x-.5)*2.;
         float m=step(line,max(.008,open*open*1.02))*step(wide,min(1.02,uOn*3.));
-        vec3 c=uHas>.5?texture2D(uMap,t).rgb:vec3(.02);c=mix(vec3(1.),c,smoothstep(.15,.75,uOn));
+        vec3 c=uHas>.5?pic(t):vec3(.02);c=mix(vec3(1.),c,smoothstep(.15,.75,uOn));
         c*=gl_FrontFacing?1.:.12;vec2 e=vec2(8.,uH)-abs(vP);
         // scroll bar, so it is clear there is more to see
-        if(uWin<.99&&gl_FrontFacing){float len=uH-.35,th=max(uWin*len,.7),y=vP.y-(len-th)*(1.-2.*uScroll);vec2 q=vec2(abs(vP.x-7.76),max(abs(y)-th+.1,0.));float k=length(q);
+        if(uWin<.99&&gl_FrontFacing){float len=uH-.35,th=max(uWin*len,.7),y=vP.y-(len-th)*(1.-2.*uAt);vec2 q=vec2(abs(vP.x-7.76),max(abs(y)-th+.1,0.));float k=length(q);
           c=mix(c,vec3(0.),(1.-smoothstep(.09,.14,k))*.5*uBar);c=mix(c,vec3(.92),(1.-smoothstep(.045,.075,k))*uBar);}
         float b=1.-smoothstep(.0,.07,min(e.x,e.y));c=mix(c,vec3(.16),b*.6);
         gl_FragColor=vec4(c*m*uDim,1.);
@@ -176,7 +229,7 @@ export async function start() {
     }));
     halo.position.z = -.5; halo.renderOrder = -1;
     const g = new Group(); g.add(halo, face); scene.add(g);
-    return { el, cap: el.querySelector('.cap'), h2: el.querySelector('h2'), g, u, face, halo, pics, side: i % 2 ? -1 : 1, src: null, want: null, over: 0, pad: 0, pos: 0 };
+    return { el, cap: el.querySelector('.cap'), h2: el.querySelector('h2'), g, u, face, halo, pics, side: i % 2 ? -1 : 1, src: null, want: null, near: false, film: null, play: 0, drift: 0, reel: 0, over: 0, pad: 0, pos: 0 };
   });
 
   /* ---------- 230 lanterns, one per person ---------- */
@@ -215,14 +268,13 @@ export async function start() {
 
   /* ---------- camera stops, one for each section of the page ---------- */
   const heroCap = document.querySelector('.hero .cap'), sections = [...document.querySelectorAll('.stop')], stops = [];
-  let vw = 0, vh = 0, tall = false, lanternZ = 0, talkZ = 0, ih = 0, marks = [], seen = null;
-  const finger = matchMedia('(pointer: coarse)').matches;
+  let tall = false, lanternZ = 0, talkZ = 0, ih = 0, marks = [], seen = null;
   const look = (p, t) => new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(p, t, new Vector3(0, 1, 0)));
   function layout() {
     const was = seen;
     vw = root.clientWidth; vh = ih = innerHeight; tall = vw / vh < .95;
     if (tall && canvas.clientHeight) vh = canvas.clientHeight;
-    renderer.setPixelRatio(dpr); renderer.setSize(vw, vh, false); camera.aspect = vw / vh;
+    resize(); camera.aspect = vw / vh;
     const tanV = Math.tan(22.5 * Math.PI / 180), tanH = tanV * camera.aspect;
     stops.length = 0;
     const dn = NAMEW / (2 * tanH * (tall ? .92 : .74)), p0 = new Vector3(0, tall ? 3.2 : 1.7, dn + 1);
@@ -237,8 +289,10 @@ export async function start() {
       const n = new Vector3(-s.side * Math.sin(YAW - .16), 0, Math.cos(YAW - .16)), c = new Vector3(x, SH / 2 + .4, z), p = c.clone().addScaledVector(n, d); p.y = SH * .34;
       stops.push({ p, q: look(p, c), sx: tall ? 0 : .185, sy: tall ? .5 - (top + wide * ratio / 2) / vh : short ? -.06 : 0, fov: 45 }); z -= gap;
       // One picture length of page scroll, so the site inside the screen moves with the finger.
-      const pic = s.pics[tall ? 1 : 0], px = SW / d / (2 * tanV) * vh; s.pic = pic.src; s.u.uWin.value = Math.min(1, ratio / pic.ratio);
-      s.shown = px * Math.max(0, pic.ratio - ratio); s.over = tall ? Math.min(s.shown, vh * 1.2) : s.shown * .65; s.pad = vh * .1; s.el.style.height = `calc(100svh + ${Math.round(s.over + s.pad * 2)}px)`;
+      const pic = s.pics[tall && vw < 600 ? 1 : 0], px = SW / d / (2 * tanV) * vh; s.pic = pic; s.sharp = pic.big && px * sharp() > pic.wide * 1.05 ? pic.big : pic.src; s.u.uWin.value = Math.min(1, ratio / pic.ratio);
+      s.shown = px * Math.max(0, pic.ratio - ratio); s.over = tall ? Math.min(s.shown, vh * 1.2) : s.shown * .65; s.pull = s.over / (s.shown || 1);
+      // A banner holds still while it plays, then the rest of that site scrolls.
+      const tip = pic.reel ? pic.reel.h / pic.reel.w : 0; s.u.uTop.value = tip ? tip / pic.ratio : 1; s.drift = tip ? clamp((tip - ratio) / (pic.ratio - ratio)) : 0; s.reel = tip && !calm ? vh * (pic.reel.clip ? .6 : tall ? 1.8 : 2.4) : 0; s.over += s.reel; s.pad = vh * .1; s.el.style.height = `calc(100svh + ${Math.round(s.over + s.pad * 2)}px)`;
     }
     lanternZ = z - 34; lanterns.position.set(0, 0, lanternZ);
     const w = new Vector3(0, 5.5, lanternZ + 40); stops.push({ p: w, q: look(w, new Vector3(0, 1.5, lanternZ)), sx: 0, sy: tall ? -.1 : -.13, fov: 45 });
@@ -263,7 +317,7 @@ export async function start() {
   const ptr = new Vector2(0, 0), sm = new Vector2(0, 0), ray = new Raycaster(), ground = new Plane(new Vector3(0, 1, 0), 0), hit = new Vector3();
   let moved = false, hold = 0, holding = false, touch = 0, lastTouch = 0;
   addEventListener('pointermove', e => { moved = true; ptr.set(e.clientX / vw * 2 - 1, 1 - e.clientY / vh * 2); touch = Math.min(.5, touch + .03); wake();
-    if (drag) { const dy = drag.y - e.clientY, k = drag.s.over / drag.s.shown; scrollBy({ top: dy * k, behavior: 'instant' }); fling = mix(fling, dy * k * 60, .4); drag.y = e.clientY; }
+    if (drag) { const dy = drag.y - e.clientY, k = drag.s.pull; scrollBy({ top: dy * k, behavior: 'instant' }); fling = mix(fling, dy * k * 60, .4); drag.y = e.clientY; }
     else if (e.pointerType === 'mouse') root.classList.toggle('grab', !!over(e));
   }, { passive: true });
   // With a mouse the site inside the screen can also be dragged.
@@ -275,11 +329,20 @@ export async function start() {
   addEventListener('scroll', () => wake(), { passive: true });
 
   /* ---------- frame ---------- */
-  let u = -1, inner = 0, vel = 0, raf = 0, slow = 0, count = 0, form = calm ? 1 : 0, shown = true;
+  // The middle value of 40 frames, so one hiccup while a picture loads does not blur the whole site.
+  const pace = t => {
+    if (times.push(t) < 40) return;
+    const mid = times.sort((a, b) => a - b)[20]; times = [];
+    late = mid > .024 ? late + 1 : 0; quick = mid < .0185 ? quick + 1 : 0;
+    // Each time a level turns out too heavy, wait longer before trying it again.
+    if (late > 1 && level < LEVELS.length - 1) { level++; late = 0; wait = Math.min(64, wait * 2); resize(); }
+    else if (quick >= wait && level) { level--; quick = 0; resize(); }
+  };
+  let u = -1, inner = 0, vel = 0, raf = 0, late = 0, quick = 0, times = [], form = calm ? 1 : 0, shown = true;
   const timer = new Timer(), P = new Vector3(), Q = new Quaternion(), tilt = new Euler();
   function frame() {
     raf = 0; timer.update(); const real = timer.getDelta(), dt = Math.min(real, .2); time.value = calm ? 4 : timer.getElapsed();
-    if (real < .2 && !calm) { slow += real; if (++count === 40) { if (slow / 40 > .0215 && dpr > unit * .55) { dpr *= .85; renderer.setPixelRatio(dpr); } count = slow = 0; } }
+    if (real < .2 && !calm) pace(real);
     if (fling && !drag) { scrollBy({ top: fling * dt, behavior: 'instant' }); fling *= Math.exp(-dt * 4); if (Math.abs(fling) < 8 || calm) fling = 0; }
     const at = place(); if (root.clientWidth === vw && (finger || innerHeight === ih)) seen = at;
     const target = calm ? Math.round(at.u) : at.u, first = u < 0;
@@ -310,14 +373,14 @@ export async function start() {
     heroCap.style.opacity = clamp(1 - (at.u + at.inner * .3 - .06) * 5);
     ring.visible = u < 1.3 || last; ring.position.z = last ? talkZ - 22 : -15; ringMat.uniforms.uOn.value = last ? clamp((u - end + .5) * 2) : clamp(form * 1.6 - .5);
     screens.forEach((s, j) => {
-      const c = j + 1, away = u - c, far = Math.abs(target - c); if (far < 2.4) s.want = s.pic; else if (far > 3.4) s.want = null; show(s); s.cap.style.opacity = clamp(1.25 - Math.abs(at.u - c) * 3.2); s.g.visible = away > -2.6 && away < .9; if (!s.g.visible) { s.u.uOn.value = 0; return; }
+      const c = j + 1, away = u - c, far = Math.abs(target - c); if (far < 1.3) s.want = s.sharp; else if (far < 2.4) { if (!s.want || s.want !== s.sharp) s.want = s.pic.src; } else if (far > 2.6) s.want = null; if (far < 1.3) s.near = true; else if (far > 2) s.near = false; s.seen = Math.abs(away) < .85; if (!s.seen || !s.film) reel(s); show(s); s.cap.style.opacity = clamp(1.25 - Math.abs(at.u - c) * 3.2); s.g.visible = away > -2.6 && away < .9; if (!s.g.visible) { s.u.uOn.value = 0; return; }
       const on = away > -.62 ? 1 : .0; s.u.uOn.value = calm ? on : mix(s.u.uOn.value, on, 1 - Math.exp(-dt * (on ? 3.6 : 6)));
       const run = s.over + s.pad * 2, to = at.i > c ? 1 : at.i === c && s.over ? clamp((at.inner * run - s.pad) / s.over) : 0;
-      s.pos = first || calm ? to : mix(s.pos, to, 1 - Math.exp(-dt * 16)); s.u.uScroll.value = s.pos; s.u.uBar.value = clamp(1 - Math.abs(away) * 4);
+      s.pos = first || calm ? to : mix(s.pos, to, 1 - Math.exp(-dt * 16)); const cut = s.over ? s.reel / s.over : 0; s.play = cut ? clamp(s.pos / cut) : 0; s.u.uScroll.value = s.drift * s.play + (1 - s.drift) * (cut < 1 ? clamp((s.pos - cut) / (1 - cut)) : 0); s.u.uAt.value = s.pos; reel(s); s.u.uBar.value = clamp(1 - Math.abs(away) * 4);
       s.u.uDim.value = clamp(1 - (away - .35) * 2.2);
     });
     const wi = screens.length + 1; lanterns.visible = u > wi - 1.6;
-    lanMat.uniforms.uLit.value = clamp((u - wi + .9) / .9); lanMat.uniforms.uRise.value = clamp((u - wi) * .8 + (u > wi + 1 ? (u - wi - 1) * .4 : 0)); lanMat.uniforms.uHold.value = hold; lanMat.uniforms.uDim.value = mix(1, .5, clamp(u - wi));
+    lanMat.uniforms.uLit.value = clamp((u - wi + .9) / .9); lanMat.uniforms.uRise.value = clamp((u - wi) * .8 + (u > wi + 1 ? (u - wi - 1) * .4 : 0)); lanMat.uniforms.uHold.value = hold; lanMat.uniforms.uDim.value = mix(1, tall ? .2 : .5, clamp(u - wi));
     dustMat.uniforms.uC.value.copy(camera.position); dustMat.uniforms.uV.value = calm ? 0 : clamp(vel);
     touch *= Math.exp(-dt * 1.6); ray.ray.intersectPlane(ground, hit) && wu.uTouch.value.set(hit.x, hit.z, calm ? 0 : touch * .22);
     wu.uCam.value.copy(camera.position); water.position.set(camera.position.x, 0, camera.position.z);
@@ -326,8 +389,8 @@ export async function start() {
     if (!calm || Math.abs(u - target) > .001 || holding || fling || hold > .01 || form < 1) wake();
   }
   const wake = () => { if (!raf && shown) raf = requestAnimationFrame(frame); };
-  document.addEventListener('visibilitychange', () => { shown = !document.hidden; wake(); });
-  canvas.addEventListener('webglcontextlost', () => { shown = false; plain(); });
+  document.addEventListener('visibilitychange', () => { shown = !document.hidden; if (!shown) screens.forEach(s => s.film?.video?.pause()); wake(); });
+  canvas.addEventListener('webglcontextlost', () => { shown = false; screens.forEach(s => s.film?.video?.pause()); holdBtn.hidden = true; plain(); });
   let pend = 0; addEventListener('resize', () => { if ((tall || finger) && root.clientWidth === vw) { measure(); return; } clearTimeout(pend); pend = setTimeout(layout, 80); });
   new ResizeObserver(measure).observe(document.querySelector('main'));
   if (calm) screens.forEach(s => { const t = setInterval(() => { if (s.u.uHas.value) { clearInterval(t); wake(); } }, 200); });

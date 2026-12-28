@@ -2,6 +2,8 @@
 :root{--ink:#f5f5f3;--dim:#b4b4b0;--line:rgba(255,255,255,.18);--pad:clamp(1.25rem,5vw,5.5rem);--out:cubic-bezier(.23,1,.32,1)}
 *,*::before,*::after{box-sizing:border-box}
 html{background:#000;color-scheme:dark;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+/* On monitors wider than a laptop everything grows with the screen, so text stays in proportion. */
+@media (min-width:2000px) and (min-height:1000px){html{font-size:clamp(100%,.8vw,200%)}}
 body{margin:0;color:var(--ink);font:500 1.0625rem/1.55 Montserrat,"Helvetica Neue",Arial,sans-serif}
 h1,h2,h3,p,ul,dl,dd{margin:0}
 a{color:inherit;text-underline-offset:.3em;text-decoration-thickness:1px}
@@ -24,6 +26,7 @@ h2{font-weight:800;font-size:clamp(2.6rem,5.6vw,6rem);line-height:.96;letter-spa
 .cap .stack{color:var(--dim);font-size:1rem;margin-top:.8rem}
 .btn,form button,dialog button{display:inline-block;background:var(--ink);color:#000;border:0;border-radius:999px;padding:.85rem 1.6rem;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .16s var(--out),background .16s ease}
 .btn{margin-top:1.9rem}
+.hold{background:none;border:0;padding:.85rem 0;margin-top:.5rem;min-height:44px;font-weight:600;color:var(--dim);text-decoration:underline;text-underline-offset:.3em;cursor:pointer}.gl .cap .hold{pointer-events:auto}.hold[hidden]{display:none}
 .btn:active,form button:active,dialog button:active{transform:scale(.97)}
 .shot{width:min(100%,60rem);height:auto;margin-top:2.5rem;aspect-ratio:16/10;overflow-y:auto;border:1px solid var(--line);scrollbar-width:thin;scrollbar-color:#8a8a86 transparent}
 .shot img{display:block;width:100%;height:auto}
@@ -35,6 +38,7 @@ html:not(.js) #play,html:not(.gl) .hint{display:none}
 .gl .stop{padding-block:0}
 .gl .cap{position:sticky;top:0;height:100vh;height:100svh;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;pointer-events:none;text-shadow:0 0 24px #000,0 0 6px rgba(0,0,0,.7)}
 .gl .cap a{pointer-events:auto;text-shadow:none}
+.gl .hero,.gl .hero .cap{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .gl .hero{height:130vh;height:130svh}
 .gl .hero .cap{justify-content:flex-end;align-items:center;text-align:center;padding-bottom:max(5vh,2rem);background:radial-gradient(60% 24% at 50% 91%,rgba(0,0,0,.94) 35%,transparent)}
 .hint{color:var(--dim);font-size:1rem!important;margin-top:.8rem!important;max-width:none!important}
@@ -98,7 +102,7 @@ body:has(dialog[open]){overflow:hidden}
   header::before{bottom:-.9rem;background:linear-gradient(#000 60%,transparent)}
   .shot{aspect-ratio:9/10}
   .gl .proj .cap{max-width:none;justify-content:flex-end;padding-bottom:max(6vh,1.75rem);margin-inline:calc(var(--pad)*-1);padding-inline:var(--pad);background:linear-gradient(transparent 52%,rgba(0,0,0,.86) 74%)}
-  .gl .proj h2{max-width:none;font-size:clamp(1.7rem,min(10.5vw,5.4svh),4.6rem)}
+  .gl .proj h2{max-width:none;font-size:clamp(1.7rem,min(8.8vw,5.4svh),4.6rem)}
 }
 @media (max-width:900px),(max-aspect-ratio:19/20){
   .cap p{margin-top:.8rem;max-width:46ch;line-height:1.42}.btn{margin-top:1.2rem}
